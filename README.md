@@ -53,3 +53,23 @@ band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]
 | `interp.py` | `smooth` (Fourier), `cubic`, mesh masked to the BZ |
 | `plot.py` | surfaces, DFT overlay, point markers, gap report |
 
+
+## EXTRA: Comparing with a ypp interpolation
+`scripts/compare_reference.py` checks band3d's kz=0 interpolation against a band structure interpolated by ypp (`o.bands_interpolated_gw` and `o.bands_interpolated_dft`, BoltzTraP mode). It evaluates band3d's surface at every k-point of the ypp path, prints the maximum and RMS differences for the valence and conduction band, and saves a plot.
+
+```bash
+uv run python -W ignore scripts/compare_reference.py MoTe2
+```
+
+| Option | Meaning |
+| --- | --- |
+| `project_dir` | Yambo project directory (default `.`); also holds the ypp files |
+| `--interp {smooth,cubic}` | interpolation method for band3d (default `smooth`) |
+| `--gw FILE`, `--dft FILE` | ypp output file names (defaults `o.bands_interpolated_gw` / `_dft`) |
+| `--first-band N` | first band written by ypp (default 87), used to split valence from conduction |
+| `--output FILE`, `-o FILE` | plot file (default `compare_reference.png`) |
+
+Notes:
+- The path must lie in the kz=0 plane. For MoTe2 the ypp path is Gamma to K, (0,0,0) to (1/3,1/3,0) rlu.
+- Both curves are relative to the GW (or DFT) VBM.
+- ypp interpolates in 3D from the whole k-grid, band3d in 2D from the points on kz=0, so they can differ a lot between computed k-points (up to several hundred meV for MoTe2 on a 4x4x4 grid). They should agree at the computed points. Neither curve is the exact answer: a denser GW k-grid is needed for that.
