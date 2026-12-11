@@ -7,7 +7,7 @@ import numpy as np
 from . import interp as interp_mod
 from .bz import plane_polygon
 from .io import BandData
-from .unfold import plane_points
+from .unfold import grid_points, plane_points
 
 
 def gap_report(data: BandData, kxy, e, kz: float) -> str:
@@ -44,19 +44,36 @@ def surfaces(
     which: str,
     nv: int = 1,
     nc: int = 1,
+    full=None,
+    kz: float = 0.0,
 ):
     """Return (mesh (m,2), valence [nv x (m,)], conduction [nc x (m,)]).
 
     ``which`` is 'gw' or 'dft'. Valence bands are listed highest first,
     conduction bands lowest first. Method 'none' uses the raw points.
+    ``full`` = (k, e) from ``grid_points``, needed by method 'smooth3d'.
     """
     val, con = e[f"val_{which}"][:, :nv], e[f"con_{which}"][:, :nc]
     bands = [val[:, i] for i in range(nv)] + [con[:, i] for i in range(nc)]
+    fbands = [None] * len(bands)
+    if method == "smooth3d":
+        fv = full[1][f"val_{which}"][:, :nv]
+        fc = full[1][f"con_{which}"][:, :nc]
+        fbands = [fv[:, i] for i in range(nv)] + [fc[:, i] for i in range(nc)]
     if method == "none":
         return kxy, bands[:nv], bands[nv:]
     mesh = interp_mod.mesh_in_polygon(poly, grid)
     out = [
-        interp_mod.interpolate(method, kxy, b, data.rlat, mesh) for b in bands
+        interp_mod.interpolate(
+            method,
+            kxy,
+            b,
+            data.rlat,
+            mesh,
+            None if fb is None else (full[0], fb),
+            kz,
+        )
+        for b, fb in zip(bands, fbands)
     ]
     ok = np.all([np.isfinite(o) for o in out], axis=0)
     out = [o[ok] for o in out]
@@ -76,7 +93,7 @@ def shades(cmap_name: str, n: int) -> list:
 def make_figure(
     data: BandData,
     kz: float = 0.0,
-    method: str = "smooth",
+    method: str = "smooth3d",
     grid: int = 80,
     show_points: bool = False,
     show_dft: bool = False,
@@ -94,6 +111,7 @@ def make_figure(
         )
     kxy, e = plane_points(data, kz=kz, time_reversal=time_reversal)
     poly = plane_polygon(data.rlat, kz)
+    full = grid_points(data, time_reversal) if method == "smooth3d" else None
 
     zero = data.vb_gw.max()  # GW VBM of the whole grid
     zero_dft = data.vb_dft.max()  # DFT surfaces are referenced to the DFT VBM
@@ -106,7 +124,7 @@ def make_figure(
 
     def draw(which, zero_, alpha):
         mesh, vs, cs = surfaces(
-            data, kxy, e, poly, method, grid, which, nv, nc
+            data, kxy, e, poly, method, grid, which, nv, nc, full, kz
         )
         tri = mtri.Triangulation(mesh[:, 0], mesh[:, 1])
         if which == "gw":

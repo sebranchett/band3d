@@ -74,3 +74,31 @@ def plane_points(
     ):
         e[edge] = e[key][:, 0]
     return pts[first], e
+
+
+def grid_points(data: BandData, time_reversal: bool = True):
+    """Return (k, e) for every full-grid k-point, Cartesian 1/Angstrom.
+
+    Same energy dict as ``plane_points`` but no plane or BZ filter: used by
+    fits that are periodic and run in 3D. ``-k`` partners are included for
+    non-magnetic systems.
+    """
+    keys = ("val_gw", "con_gw", "val_dft", "con_dft")
+    blocks = [getattr(data, k) for k in keys]
+    vals = np.hstack(blocks)
+    edges = np.cumsum([0] + [b.shape[1] for b in blocks])
+    signs = (1, -1) if time_reversal else (1,)
+    k = np.vstack([s * data.k_red for s in signs]) @ data.rlat
+    vals = np.vstack([vals] * len(signs))
+    e = {
+        key: vals[:, edges[i] : edges[i + 1]]  # noqa: E203
+        for i, key in enumerate(keys)
+    }
+    for edge, key in (
+        ("vb_gw", "val_gw"),
+        ("cb_gw", "con_gw"),
+        ("vb_dft", "val_dft"),
+        ("cb_dft", "con_dft"),
+    ):
+        e[edge] = e[key][:, 0]
+    return k, e

@@ -17,7 +17,7 @@ import numpy as np
 
 from band3d.interp import interpolate
 from band3d.io import load
-from band3d.unfold import plane_points
+from band3d.unfold import grid_points, plane_points
 
 
 def read_ypp_bands(path: str, nv: int):
@@ -54,13 +54,16 @@ def main() -> int:
     p.add_argument("--gw", default="o.bands_interpolated_gw")
     p.add_argument("--dft", default="o.bands_interpolated_dft")
     p.add_argument("--first-band", type=int, default=87)
-    p.add_argument("--interp", choices=["smooth", "cubic"], default="smooth")
+    p.add_argument(
+        "--interp", choices=["smooth", "smooth3d", "cubic"], default="smooth"
+    )
     p.add_argument("-o", "--output", default="compare_reference.png")
     args = p.parse_args()
 
     data = load(args.project_dir)
     nv = data.vb_index - args.first_band + 1
     kxy, e = plane_points(data)
+    kfull, efull = grid_points(data)
     rlat = data.rlat
 
     fig, axes = plt_subplots()
@@ -84,7 +87,16 @@ def main() -> int:
             f"{k_rlu[0]} to {k_rlu[-1]} rlu"
         )
         for name, ref, key in (("VB", ref_v, vkey), ("CB", ref_c, ckey)):
-            mine = interpolate(args.interp, kxy, e[key], rlat, mesh) - zero
+            mine = interpolate(
+                args.interp,
+                kxy,
+                e[key],
+                rlat,
+                mesh,
+                (kfull, efull[key]),
+                0.0,
+            )
+            mine = mine - zero
             d = mine - ref
             print(
                 f"  {name}: max|diff| {np.abs(d).max() * 1e3:7.1f} meV at "

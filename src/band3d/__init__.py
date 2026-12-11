@@ -47,10 +47,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--interp",
-        choices=["smooth", "cubic", "none"],
-        default="smooth",
-        help="smooth: periodic Fourier fit; cubic: Clough-Tocher; "
-        "none: raw points",
+        choices=["smooth", "smooth3d", "cubic", "none"],
+        default="smooth3d",
+        help="smooth3d (default): periodic Fourier fit in 3D to all grid "
+        "points; smooth: the same fit in 2D to the plane points only; "
+        "cubic: Clough-Tocher; none: raw points",
     )
     p.add_argument(
         "--grid",

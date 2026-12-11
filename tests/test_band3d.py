@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 
 from band3d.bz import in_first_bz, plane_polygon
-from band3d.interp import mesh_in_polygon, smooth
+from band3d.interp import mesh_in_polygon, smooth, smooth3d
 from band3d.io import BandData
-from band3d.unfold import plane_points
+from band3d.unfold import grid_points, plane_points
 
 
 def hex_rlat(a=1.0, c=4.0):
@@ -117,3 +117,57 @@ def test_too_many_bands_raises():
 
     with pytest.raises(ValueError):
         make_figure(fake_data(), nv=3)
+
+
+def smooth_fn(kc):
+    """A smooth function periodic on the test reciprocal lattice (3D)."""
+    a = 2 * np.pi * np.linalg.inv(hex_rlat()).T  # direct lattice, rows
+    p = kc @ a.T
+    return (
+        np.cos(p[:, 0])
+        + 0.5 * np.cos(p[:, 1])
+        + 0.3 * np.cos(p[:, 2] + p[:, 0])
+    )
+
+
+def test_grid_points_cover_whole_grid():
+    data = fake_data()
+    k, e = grid_points(data)
+    assert k.shape == (2 * len(data.k_red), 3)
+    assert e["val_gw"].shape == (len(k), 2)
+    assert np.allclose(e["cb_gw"][: len(data.k_red)], data.con_gw[:, 0])
+    k1, _ = grid_points(data, time_reversal=False)
+    assert len(k1) == len(data.k_red)
+
+
+def test_smooth3d_exact_at_all_grid_points():
+    data = fake_data()
+    k, e = grid_points(data)
+    vals = smooth_fn(k)
+    # evaluate on a kz layer: must hit the data there
+    for iz in (0, 1):
+        kz = iz * data.rlat[2, 2] / 4
+        sel = np.isclose(k[:, 2], kz)
+        out = smooth3d(k, vals, data.rlat, k[sel][:, :2], kz)
+        assert np.allclose(out, vals[sel], atol=1e-4)
+
+
+def test_smooth3d_is_periodic_in_kz():
+    data = fake_data()
+    k, _ = grid_points(data)
+    vals = smooth_fn(k)
+    mesh = np.array([[0.3, 0.2], [0.1, -0.4]])
+    gz = data.rlat[2, 2]
+    a = smooth3d(k, vals, data.rlat, mesh, 0.37)
+    b = smooth3d(k, vals, data.rlat, mesh, 0.37 + gz)
+    assert np.allclose(a, b, atol=1e-6)
+
+
+def test_smooth3d_single_layer_falls_back_to_2d():
+    data = fake_data(nz=1)
+    k, _ = grid_points(data)
+    vals = smooth_fn(k)
+    mesh = np.array([[0.3, 0.2], [0.1, -0.4]])
+    a = smooth3d(k, vals, data.rlat, mesh, 0.0)
+    b = smooth(k[:, :2], vals, data.rlat, mesh)
+    assert np.allclose(a, b)

@@ -2,8 +2,8 @@
 Use the yambopy module to extract GW band energies from `ndb.QP` and plot the highest valence and
 lowest conduction band as 3D surfaces over the kz=0 plane of the first Brillouin zone.
 
-```
-uv run band3d MoTe2                       # interactive window, smooth periodic interpolation
+```bash
+uv run band3d MoTe2                       # interactive window, smooth 3D periodic interpolation
 uv run band3d MoTe2 --info                # k-grid, band indices, gaps; no plot
 uv run band3d MoTe2 --points --dft        # mark exact GW k-points, overlay DFT surfaces
 uv run band3d MoTe2 --nv 3 --nc 2         # 3 valence and 2 conduction bands
@@ -27,7 +27,7 @@ Use `pip install -e .` for an editable install while developing. With uv,
 ## Usage
 ```bash
 band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]
-       [--nv NV] [--nc NC] [--interp {smooth,cubic,none}] [--grid GRID] [--points] [--dft]
+       [--nv NV] [--nc NC] [--interp {smooth,smooth3d,cubic,none}] [--grid GRID] [--points] [--dft]
        [--no-time-reversal] [--info] [--output OUTPUT] [--no-show]
        [project_dir]
 ```
@@ -42,7 +42,7 @@ band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]
 | `--kz VALUE` | Plane height, Cartesian, in 1/Angstrom (default: 0) |
 | `--nv N` | Number of valence bands to plot, counted down from the highest (default: 1; at most the number of corrected valence bands) |
 | `--nc N` | Number of conduction bands to plot, counted up from the lowest (default: 1; at most the number of corrected conduction bands) |
-| `--interp {smooth,cubic,none}` | `smooth`: periodic Fourier fit (default); `cubic`: Clough-Tocher; `none`: raw points |
+| `--interp {smooth,smooth3d,cubic,none}` | `smooth3d`: periodic Fourier fit in 3D to every grid point, evaluated on the plane (default; falls back to `smooth` for a single kz layer); `smooth`: the same fit in 2D to the points on the plane only; `cubic`: Clough-Tocher; `none`: raw points |
 | `--grid N` | Fine mesh size per direction (default: 80) |
 | `--points` | Mark the exact computed GW k-points |
 | `--dft` | Overlay DFT surfaces (own VBM = 0) |
@@ -67,7 +67,7 @@ band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]
 | `io.py` | load SAVE + `ndb.QP` through yambopy, pick VB/CB |
 | `bz.py` | first BZ, its kz cut polygon, in-plane reciprocal basis |
 | `unfold.py` | select grid points on the plane (periodic images, -k) |
-| `interp.py` | `smooth` (Fourier), `cubic`, mesh masked to the BZ |
+| `interp.py` | `smooth` (2D Fourier), `smooth3d` (3D Fourier), `cubic`, mesh masked to the BZ |
 | `plot.py` | surfaces, DFT overlay, point markers, gap report |
 
 
@@ -81,7 +81,7 @@ uv run python -W ignore scripts/compare_reference.py MoTe2
 | Option | Meaning |
 | --- | --- |
 | `project_dir` | Yambo project directory (default `.`); also holds the ypp files |
-| `--interp {smooth,cubic}` | interpolation method for band3d (default `smooth`) |
+| `--interp {smooth,smooth3d,cubic}` | interpolation method for band3d (default `smooth3d`) |
 | `--gw FILE`, `--dft FILE` | ypp output file names (defaults `o.bands_interpolated_gw` / `_dft`) |
 | `--first-band N` | first band written by ypp (default 87), used to split valence from conduction |
 | `--output FILE`, `-o FILE` | plot file (default `compare_reference.png`) |
@@ -89,4 +89,12 @@ uv run python -W ignore scripts/compare_reference.py MoTe2
 Notes:
 - The path must lie in the kz=0 plane. For MoTe2 the ypp path is Gamma to K, (0,0,0) to (1/3,1/3,0) rlu.
 - Both curves are relative to the GW (or DFT) VBM.
-- ypp interpolates in 3D from the whole k-grid, band3d in 2D from the points on kz=0, so they can differ a lot between computed k-points (up to several hundred meV for MoTe2 on a 4x4x4 grid). They should agree at the computed points. Neither curve is the exact answer: a denser GW k-grid is needed for that.
+- ypp interpolates in 3D from the whole k-grid, band3d with `--interp smooth` in 2D from the points on kz=0 (the default `smooth3d` fits in 3D), so they can differ a lot between computed k-points (up to several hundred meV for MoTe2 on a 4x4x4 grid). They should agree at the computed points. Neither curve is the exact answer: a denser GW k-grid is needed for that.
+
+## EXTRA: 2D versus 3D fit
+`scripts/compare_fits.py` is a leave-one-out test of `smooth` against `smooth3d`. Symmetry-equivalent k-points are grouped by their energies; each group on kz=0 is removed from the training data in turn and predicted by both fits. No ypp output is needed.
+
+```bash
+uv run python -W ignore scripts/compare_fits.py MoTe2
+```
+For bulk MoTe2 on the 4x4x4 grid the 3D fit predicts held-out kz=0 points with an RMS error of roughly 20-80 meV, against 220-740 meV for the 2D fit. See `docs/plan-3d-fit.md`.
