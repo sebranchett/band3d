@@ -1,7 +1,4 @@
-"""First Brillouin zone (Wigner-Seitz cell of the reciprocal lattice).
-
-Also provides its cut at a given kz.
-"""
+"""Build and query the first Brillouin zone of a reciprocal lattice."""
 
 from __future__ import annotations
 
@@ -11,72 +8,107 @@ import numpy as np
 
 
 def neighbour_G(rlat: np.ndarray, n: int = 2) -> np.ndarray:
-    """Nonzero reciprocal lattice vectors, integer coefficients in [-n, n]."""
-    idx = np.array(
-        [c for c in itertools.product(range(-n, n + 1), repeat=3) if any(c)]
-    )
-    return idx @ rlat
+    """Return nearby nonzero reciprocal-lattice vectors.
+
+    ``rlat`` contains the three reciprocal-lattice vectors as rows.
+    Integer combinations from ``-n`` to ``n`` are included.
+    """
+    coefficients = [
+        np.array(values)
+        for values in itertools.product(range(-n, n + 1), repeat=3)
+        if any(values)
+    ]
+    return np.array(coefficients) @ rlat
 
 
 def in_first_bz(
     q: np.ndarray, rlat: np.ndarray, tol: float = 1e-8
 ) -> np.ndarray:
-    """True where |q| <= |q - G| for every G, i.e. q lies in the first BZ."""
-    G = neighbour_G(rlat)
-    # q.G <= |G|^2 / 2 for all G
-    return np.all(q @ G.T <= 0.5 * np.sum(G**2, axis=1) + tol, axis=-1)
+    """Return whether each reciprocal-space point is in the first BZ.
+
+    A point ``q`` is in the first BZ if it is no farther from the origin
+    than from any translated point ``q - G``.
+    """
+    reciprocal_vectors = neighbour_G(rlat)
+    dot_products = q @ reciprocal_vectors.T
+    half_squared_lengths = 0.5 * np.sum(reciprocal_vectors**2, axis=1)
+    return np.all(
+        dot_products <= half_squared_lengths + tol,
+        axis=-1,
+    )
 
 
 def plane_polygon(rlat: np.ndarray, kz: float = 0.0) -> np.ndarray:
-    """Vertices (counter-clockwise, 1/Angstrom) of the first BZ cut at z=kz."""
+    """Return counter-clockwise vertices of the first BZ cut at ``z = kz``.
+
+    The coordinates are in reciprocal-length units.
+    """
     from scipy.spatial import HalfspaceIntersection
 
-    G = neighbour_G(rlat)
-    # G_xy . q <= |G|^2/2 - G_z kz ; scipy form is A x + b <= 0
-    halfspaces = np.column_stack(
-        [G[:, :2], -(0.5 * np.sum(G**2, axis=1) - G[:, 2] * kz)]
+    reciprocal_vectors = neighbour_G(rlat)
+    in_plane_parts = reciprocal_vectors[:, :2]
+    allowed_dot_products = (
+        0.5 * np.sum(reciprocal_vectors**2, axis=1)
+        - reciprocal_vectors[:, 2] * kz
     )
-    keep = (
-        np.linalg.norm(G[:, :2], axis=1) > 1e-9
-    )  # G along z gives no in-plane bound
-    if np.any(~keep & (-halfspaces[:, 2] < 0)):
+
+    # scipy expects each half-space as A.x + b <= 0.
+    halfspaces = np.column_stack((in_plane_parts, -allowed_dot_products))
+
+    has_in_plane_part = np.linalg.norm(in_plane_parts, axis=1) > 1e-9
+    is_outside_a_z_boundary = (
+        ~has_in_plane_part & (allowed_dot_products < 0)
+    )
+    if np.any(is_outside_a_z_boundary):
         raise ValueError(f"kz={kz} lies outside the first Brillouin zone")
-    hs = HalfspaceIntersection(halfspaces[keep], np.zeros(2))
-    v = hs.intersections
-    v = v[np.argsort(np.arctan2(v[:, 1], v[:, 0]))]
-    # drop duplicate vertices produced by redundant half-spaces
-    out = [v[0]]
-    for p in v[1:]:
-        if np.linalg.norm(p - out[-1]) > 1e-6:
-            out.append(p)
-    if np.linalg.norm(out[0] - out[-1]) < 1e-6:
-        out.pop()
-    return np.array(out)
+
+    intersections = HalfspaceIntersection(
+        halfspaces[has_in_plane_part], np.zeros(2)
+    ).intersections
+    angles = np.arctan2(intersections[:, 1], intersections[:, 0])
+    vertices = intersections[np.argsort(angles)]
+
+    # Different half-spaces can produce the same vertex.
+    unique_vertices = [vertices[0]]
+    for vertex in vertices[1:]:
+        if np.linalg.norm(vertex - unique_vertices[-1]) > 1e-6:
+            unique_vertices.append(vertex)
+    if np.linalg.norm(unique_vertices[0] - unique_vertices[-1]) < 1e-6:
+        unique_vertices.pop()
+    return np.array(unique_vertices)
 
 
 def inplane_reciprocal_basis(
     rlat: np.ndarray, tol: float = 1e-6
 ) -> np.ndarray:
-    """Two shortest independent reciprocal vectors with G_z = 0.
+    """Return two shortest independent reciprocal vectors in the xy plane.
 
-    Returned with shape (2, 2) (xy components).
+    The result has shape ``(2, 2)`` and contains only the x and y components.
     """
-    cands = []
-    for c in itertools.product(range(-4, 5), repeat=3):
-        if not any(c):
+    in_plane_vectors = []
+    for coefficients in itertools.product(range(-4, 5), repeat=3):
+        if not any(coefficients):
             continue
-        g = np.array(c) @ rlat
-        if abs(g[2]) < tol:
-            cands.append(g[:2])
-    cands.sort(key=np.linalg.norm)
-    if not cands:
+
+        vector = np.array(coefficients) @ rlat
+        if abs(vector[2]) < tol:
+            in_plane_vectors.append(vector[:2])
+
+    in_plane_vectors.sort(key=np.linalg.norm)
+    if not in_plane_vectors:
         raise ValueError(
             "no in-plane reciprocal vectors found for this lattice"
         )
-    g1 = cands[0]
-    for g2 in cands[1:]:
-        if abs(g1[0] * g2[1] - g1[1] * g2[0]) > 1e-6:
-            return np.array([g1, g2])
+
+    first_vector = in_plane_vectors[0]
+    for second_vector in in_plane_vectors[1:]:
+        determinant = (
+            first_vector[0] * second_vector[1]
+            - first_vector[1] * second_vector[0]
+        )
+        if abs(determinant) > 1e-6:
+            return np.array([first_vector, second_vector])
+
     raise ValueError(
         "could not find two independent in-plane reciprocal vectors"
     )
