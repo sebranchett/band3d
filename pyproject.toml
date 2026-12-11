@@ -10,8 +10,12 @@ requires-python = ">=3.13"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.5",
+    "scipy>=1.18.1",
     "yambopy>=0.7.1",
 ]
+
+[dependency-groups]
+dev = ["pytest>=8"]
 
 [project.scripts]
 band3d = "band3d:main"

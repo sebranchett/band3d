@@ -1,0 +1,91 @@
+"""3D plot of the highest valence and lowest conduction band on the kz plane."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from . import interp as interp_mod
+from .bz import plane_polygon
+from .io import BandData
+from .unfold import plane_points
+
+
+def gap_report(data: BandData, kxy, e, kz: float) -> str:
+    """Global (full-grid) and in-plane gaps, in eV, for GW and DFT."""
+    lines = []
+    for tag in ("gw", "dft"):
+        vb, cb = getattr(data, f"vb_{tag}"), getattr(data, f"cb_{tag}")
+        iv, ic = vb.argmax(), cb.argmin()
+        kc = data.k_car
+        lines.append(
+            f"{tag.upper():3s} full grid: VBM {vb[iv]:.3f} eV at k={np.round(data.k_red[iv], 3)} rlu, "
+            f"CBM {cb[ic]:.3f} eV at k={np.round(data.k_red[ic], 3)} rlu, "
+            f"indirect gap {cb[ic] - vb[iv]:.3f} eV, direct gap {(cb - vb).min():.3f} eV"
+        )
+        pv, pc = e[f"vb_{tag}"], e[f"cb_{tag}"]
+        lines.append(
+            f"{tag.upper():3s} plane kz={kz:g}: VBM {pv.max():.3f} eV, CBM {pc.min():.3f} eV, "
+            f"gap {pc.min() - pv.max():.3f} eV, direct gap {(pc - pv).min():.3f} eV"
+        )
+    return "\n".join(lines)
+
+
+def surfaces(data: BandData, kxy, e, poly, method: str, grid: int, which: str):
+    """Return (mesh (m,2), vb (m,), cb (m,)) for 'gw' or 'dft'. 'none' uses raw points."""
+    vb, cb = e[f"vb_{which}"], e[f"cb_{which}"]
+    if method == "none":
+        return kxy, vb, cb
+    mesh = interp_mod.mesh_in_polygon(poly, grid)
+    v = interp_mod.interpolate(method, kxy, vb, data.rlat, mesh)
+    c = interp_mod.interpolate(method, kxy, cb, data.rlat, mesh)
+    ok = np.isfinite(v) & np.isfinite(c)
+    return mesh[ok], v[ok], c[ok]
+
+
+def make_figure(data: BandData, kz: float = 0.0, method: str = "smooth", grid: int = 80,
+                show_points: bool = False, show_dft: bool = False, time_reversal: bool = True):
+    import matplotlib.pyplot as plt
+    import matplotlib.tri as mtri
+
+    kxy, e = plane_points(data, kz=kz, time_reversal=time_reversal)
+    poly = plane_polygon(data.rlat, kz)
+
+    zero = data.vb_gw.max()          # GW VBM of the whole grid
+    zero_dft = data.vb_dft.max()     # DFT surfaces are referenced to the DFT VBM
+
+    fig = plt.figure(figsize=(9, 7))
+    ax = fig.add_subplot(projection="3d")
+
+    def draw(which, zero_, cmap, alpha, label):
+        mesh, v, c = surfaces(data, kxy, e, poly, method, grid, which)
+        tri = mtri.Triangulation(mesh[:, 0], mesh[:, 1])
+        for z, col, name in ((v, "tab:blue", "valence"), (c, "tab:red", "conduction")):
+            ax.plot_trisurf(tri, z - zero_, color=col, alpha=alpha, linewidth=0,
+                            antialiased=True, shade=True)
+        return mesh
+
+    if show_dft:
+        draw("dft", zero_dft, None, 0.25, "DFT")
+    draw("gw", zero, None, 0.85, "GW")
+
+    if show_points:
+        ax.scatter(kxy[:, 0], kxy[:, 1], e["vb_gw"] - zero, color="navy", s=18, depthshade=False)
+        ax.scatter(kxy[:, 0], kxy[:, 1], e["cb_gw"] - zero, color="darkred", s=18, depthshade=False)
+
+    closed = np.vstack([poly, poly[:1]])
+    ax.plot(closed[:, 0], closed[:, 1], np.full(len(closed), -0.0) + (e["vb_gw"].min() - zero) - 0.2,
+            color="k", lw=1)
+
+    ax.set_xlabel(r"$k_x$ (1/Å)")
+    ax.set_ylabel(r"$k_y$ (1/Å)")
+    ax.set_zlabel("E - E$_{VBM}$ (eV)")
+    ax.set_title(f"Highest valence and lowest conduction band, $k_z$={kz:g} 1/Å ({method})")
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color="tab:red", lw=6, label="conduction (GW)"),
+               Line2D([], [], color="tab:blue", lw=6, label="valence (GW)")]
+    if show_dft:
+        handles.append(Line2D([], [], color="gray", lw=6, alpha=0.4, label="DFT (own VBM = 0)"))
+    ax.legend(handles=handles, loc="upper left")
+    ax.set_box_aspect((np.ptp(poly[:, 0]), np.ptp(poly[:, 1]), 0.8 * min(np.ptp(poly[:, 0]), np.ptp(poly[:, 1]))))
+    fig.tight_layout()
+    return fig, kxy, e
