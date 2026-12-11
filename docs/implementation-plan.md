@@ -53,9 +53,10 @@ package (`src/band3d/`, entry point `band3d`).
 
 ## Layout (`src/band3d/`)
 - `__init__.py`: `main()` argparse CLI. Options: `project_dir`, `--qp`,
-  `--save-dir`, `--kz`, `--interp`, `--grid`, `--points`, `--dft`,
+  `--save-dir`, `--kz`, `--nv`, `--nc`, `--interp`, `--grid`, `--points`, `--dft`,
   `--no-time-reversal`, `--info`, `--output/-o`, `--no-show`.
-- `io.py`: `BandData` dataclass, `find_qp`, `load` (yambopy lattice + QP DBs,
+- `io.py`: `BandData` dataclass (all corrected bands: `val_gw`, `con_gw`,
+  `val_dft`, `con_dft`, energy-ordered; `vb_gw` etc. are the edge properties), `find_qp`, `load` (yambopy lattice + QP DBs,
   reciprocal lattice in 1/Angstrom, VB/CB per full-grid k-point).
 - `bz.py`: `neighbour_G`, `in_first_bz`, `plane_polygon`
   (scipy `HalfspaceIntersection`), `inplane_reciprocal_basis`.
@@ -92,7 +93,7 @@ package (`src/band3d/`, entry point `band3d`).
   Likely cause, still to be analysed: ypp (BoltzTraP) interpolates in 3D using
   all 64 grid points, band3d in 2D using the 16 on kz=0. Both are
   under-determined; neither is ground truth. Expand on this later.
-- Next, planned in order: tune/choose the interpolation for the surface bumps;
-  option for several valence/conduction bands; install without uv.
+- Multiple bands (`--nv`, `--nc`) implemented. Next: install without uv; the
+  surface-bump tuning is deferred.
 - Spin-polarised `ndb.QP` is not supported.
 - Run `uv run pytest` once pytest is installed.

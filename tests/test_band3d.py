@@ -31,10 +31,10 @@ def fake_data(n=4, nz=4):
     return BandData(
         rlat=rlat,
         k_red=k_red,
-        vb_gw=-e,
-        cb_gw=e,
-        vb_dft=-e,
-        cb_dft=e,
+        val_gw=np.column_stack([-e, -e - 1.0]),
+        con_gw=np.column_stack([e, e + 1.0]),
+        val_dft=np.column_stack([-e, -e - 1.0]),
+        con_dft=np.column_stack([e, e + 1.0]),
         vb_index=1,
         qp_bands=(1, 2),
         spinor=True,
@@ -88,3 +88,32 @@ def test_mesh_inside_polygon():
 def test_kz_outside_bz_raises():
     with pytest.raises(ValueError):
         plane_polygon(hex_rlat(), 100.0)
+
+
+def test_plane_points_carry_all_bands():
+    data = fake_data()
+    kxy, e = plane_points(data, kz=0.0)
+    assert e["val_gw"].shape == (len(kxy), 2)
+    assert e["con_gw"].shape == (len(kxy), 2)
+    assert np.allclose(e["vb_gw"], e["val_gw"][:, 0])
+    assert np.allclose(e["cb_gw"], e["con_gw"][:, 0])
+    assert np.allclose(e["con_gw"][:, 1] - e["con_gw"][:, 0], 1.0)
+
+
+def test_surfaces_returns_requested_band_count():
+    from band3d.plot import surfaces
+
+    data = fake_data()
+    kxy, e = plane_points(data, kz=0.0)
+    poly = plane_polygon(data.rlat, 0.0)
+    mesh, vs, cs = surfaces(data, kxy, e, poly, "smooth", 20, "gw", nv=2, nc=1)
+    assert len(vs) == 2 and len(cs) == 1
+    assert all(len(v) == len(mesh) for v in vs + cs)
+
+
+def test_too_many_bands_raises():
+    pytest.importorskip("matplotlib")
+    from band3d.plot import make_figure
+
+    with pytest.raises(ValueError):
+        make_figure(fake_data(), nv=3)

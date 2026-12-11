@@ -22,14 +22,42 @@ class BandData:
 
     rlat: np.ndarray  # (3, 3) reciprocal vectors, 1/Angstrom
     k_red: np.ndarray  # (nk, 3) full-BZ k-points, rlu
-    vb_gw: np.ndarray  # (nk,) highest valence band, GW
-    cb_gw: np.ndarray  # (nk,) lowest conduction band, GW
-    vb_dft: np.ndarray  # (nk,) highest valence band, DFT
-    cb_dft: np.ndarray  # (nk,) lowest conduction band, DFT
+    val_gw: np.ndarray  # (nk, nvb) valence bands, GW, highest first
+    con_gw: np.ndarray  # (nk, ncb) conduction bands, GW, lowest first
+    val_dft: np.ndarray  # (nk, nvb) valence bands, DFT, highest first
+    con_dft: np.ndarray  # (nk, ncb) conduction bands, DFT, lowest first
     vb_index: int  # 1-based index of the last occupied band
     qp_bands: tuple[int, int]  # (min, max) band index present in ndb.QP
     spinor: bool
     nk_ibz: int  # number of irreducible k-points in SAVE
+
+    @property
+    def vb_gw(self) -> np.ndarray:
+        """Highest valence band, GW, (nk,)."""
+        return self.val_gw[:, 0]
+
+    @property
+    def cb_gw(self) -> np.ndarray:
+        """Lowest conduction band, GW, (nk,)."""
+        return self.con_gw[:, 0]
+
+    @property
+    def vb_dft(self) -> np.ndarray:
+        return self.val_dft[:, 0]
+
+    @property
+    def cb_dft(self) -> np.ndarray:
+        return self.con_dft[:, 0]
+
+    @property
+    def n_valence(self) -> int:
+        """Number of valence bands available (corrected in ndb.QP)."""
+        return self.val_gw.shape[1]
+
+    @property
+    def n_conduction(self) -> int:
+        """Number of conduction bands available (corrected in ndb.QP)."""
+        return self.con_gw.shape[1]
 
     @property
     def k_car(self) -> np.ndarray:
@@ -96,9 +124,15 @@ def load(
         )
     iv = nv - b0 + 1  # columns [0, iv) are valence, [iv, ...) conduction
 
-    # By energy, not by band index, so a QP reordering cannot mislead us.
-    vb_gw, cb_gw = e_gw[:, :iv].max(axis=1), e_gw[:, iv:].min(axis=1)
-    vb_dft, cb_dft = e_dft[:, :iv].max(axis=1), e_dft[:, iv:].min(axis=1)
+    # Ordered by energy at each k, not by band index, so a QP reordering
+    # cannot mislead us: valence highest first, conduction lowest first.
+    def split(e):
+        val = -np.sort(-e[:, :iv], axis=1)
+        con = np.sort(e[:, iv:], axis=1)
+        return val, con
+
+    val_gw, con_gw = split(e_gw)
+    val_dft, con_dft = split(e_dft)
 
     rlat = (
         2 * np.pi * np.linalg.inv(np.asarray(lat.lat, float)).T / BOHR_TO_ANG
@@ -106,10 +140,10 @@ def load(
     return BandData(
         rlat=rlat,
         k_red=np.asarray(lat.red_kpoints, float),
-        vb_gw=vb_gw,
-        cb_gw=cb_gw,
-        vb_dft=vb_dft,
-        cb_dft=cb_dft,
+        val_gw=val_gw,
+        con_gw=con_gw,
+        val_dft=val_dft,
+        con_dft=con_dft,
         vb_index=nv,
         qp_bands=(b0, b1),
         spinor=lat.spinor_components == 2,

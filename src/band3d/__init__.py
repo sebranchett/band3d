@@ -32,6 +32,20 @@ def _parser() -> argparse.ArgumentParser:
         help="plane height, Cartesian, 1/Angstrom (default 0)",
     )
     p.add_argument(
+        "--nv",
+        type=int,
+        default=1,
+        help="number of valence bands to plot, counted down from the "
+        "highest (default 1, at most the number of corrected bands)",
+    )
+    p.add_argument(
+        "--nc",
+        type=int,
+        default=1,
+        help="number of conduction bands to plot, counted up from the "
+        "lowest (default 1, at most the number of corrected bands)",
+    )
+    p.add_argument(
         "--interp",
         choices=["smooth", "cubic", "none"],
         default="smooth",
@@ -91,6 +105,19 @@ def main(argv: list[str] | None = None) -> int:
         f"VB = band {data.vb_index}, "
         f"CB = band {data.vb_index + 1}; spin-orbit: {data.spinor}"
     )
+    print(
+        f"corrected bands available: {data.n_valence} valence, "
+        f"{data.n_conduction} conduction"
+    )
+    for opt, n, nmax in (
+        ("--nv", args.nv, data.n_valence),
+        ("--nc", args.nc, data.n_conduction),
+    ):
+        if not 1 <= n <= nmax:
+            raise SystemExit(
+                f"band3d: {opt} must be between 1 and {nmax} "
+                f"(the bands corrected in ndb.QP), got {n}"
+            )
     if len(kxy) < 7:
         warnings.warn(
             "very few k-points on this plane; "
@@ -117,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         show_points=args.points,
         show_dft=args.dft,
         time_reversal=not args.no_time_reversal,
+        nv=args.nv,
+        nc=args.nc,
     )
     if args.output:
         fig.savefig(args.output, dpi=200)

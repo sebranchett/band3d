@@ -34,19 +34,43 @@ def gap_report(data: BandData, kxy, e, kz: float) -> str:
     return "\n".join(lines)
 
 
-def surfaces(data: BandData, kxy, e, poly, method: str, grid: int, which: str):
-    """Return (mesh (m,2), vb (m,), cb (m,)) for 'gw' or 'dft'.
+def surfaces(
+    data: BandData,
+    kxy,
+    e,
+    poly,
+    method: str,
+    grid: int,
+    which: str,
+    nv: int = 1,
+    nc: int = 1,
+):
+    """Return (mesh (m,2), valence [nv x (m,)], conduction [nc x (m,)]).
 
-    Method 'none' uses the raw points.
+    ``which`` is 'gw' or 'dft'. Valence bands are listed highest first,
+    conduction bands lowest first. Method 'none' uses the raw points.
     """
-    vb, cb = e[f"vb_{which}"], e[f"cb_{which}"]
+    val, con = e[f"val_{which}"][:, :nv], e[f"con_{which}"][:, :nc]
+    bands = [val[:, i] for i in range(nv)] + [con[:, i] for i in range(nc)]
     if method == "none":
-        return kxy, vb, cb
+        return kxy, bands[:nv], bands[nv:]
     mesh = interp_mod.mesh_in_polygon(poly, grid)
-    v = interp_mod.interpolate(method, kxy, vb, data.rlat, mesh)
-    c = interp_mod.interpolate(method, kxy, cb, data.rlat, mesh)
-    ok = np.isfinite(v) & np.isfinite(c)
-    return mesh[ok], v[ok], c[ok]
+    out = [
+        interp_mod.interpolate(method, kxy, b, data.rlat, mesh) for b in bands
+    ]
+    ok = np.all([np.isfinite(o) for o in out], axis=0)
+    out = [o[ok] for o in out]
+    return mesh[ok], out[:nv], out[nv:]
+
+
+def shades(cmap_name: str, n: int) -> list:
+    """n colours from dark (the band edge) to light (further away)."""
+    from matplotlib import colormaps
+
+    cmap = colormaps[cmap_name]
+    if n == 1:
+        return [cmap(0.75)]
+    return [cmap(0.85 - 0.5 * i / (n - 1)) for i in range(n)]
 
 
 def make_figure(
@@ -57,10 +81,17 @@ def make_figure(
     show_points: bool = False,
     show_dft: bool = False,
     time_reversal: bool = True,
+    nv: int = 1,
+    nc: int = 1,
 ):
     import matplotlib.pyplot as plt
     import matplotlib.tri as mtri
 
+    if not 1 <= nv <= data.n_valence or not 1 <= nc <= data.n_conduction:
+        raise ValueError(
+            f"nv must be 1-{data.n_valence} and nc 1-{data.n_conduction} "
+            "(the bands corrected in ndb.QP)"
+        )
     kxy, e = plane_points(data, kz=kz, time_reversal=time_reversal)
     poly = plane_polygon(data.rlat, kz)
 
@@ -70,13 +101,19 @@ def make_figure(
     fig = plt.figure(figsize=(9, 7))
     ax = fig.add_subplot(projection="3d")
 
-    def draw(which, zero_, cmap, alpha, label):
-        mesh, v, c = surfaces(data, kxy, e, poly, method, grid, which)
+    vcols, ccols = shades("Blues", nv), shades("Reds", nc)
+    dft_cols = ("tab:blue", "tab:red")  # one tint per type, kept faint
+
+    def draw(which, zero_, alpha):
+        mesh, vs, cs = surfaces(
+            data, kxy, e, poly, method, grid, which, nv, nc
+        )
         tri = mtri.Triangulation(mesh[:, 0], mesh[:, 1])
-        for z, col, name in (
-            (v, "tab:blue", "valence"),
-            (c, "tab:red", "conduction"),
-        ):
+        if which == "gw":
+            cols = vcols + ccols
+        else:
+            cols = [dft_cols[0]] * nv + [dft_cols[1]] * nc
+        for z, col in zip(vs + cs, cols):
             ax.plot_trisurf(
                 tri,
                 z - zero_,
@@ -89,32 +126,29 @@ def make_figure(
         return mesh
 
     if show_dft:
-        draw("dft", zero_dft, None, 0.25, "DFT")
-    draw("gw", zero, None, 0.85, "GW")
+        draw("dft", zero_dft, 0.25)
+    draw("gw", zero, 0.85)
 
     if show_points:
-        ax.scatter(
-            kxy[:, 0],
-            kxy[:, 1],
-            e["vb_gw"] - zero,
-            color="navy",
-            s=18,
-            depthshade=False,
-        )
-        ax.scatter(
-            kxy[:, 0],
-            kxy[:, 1],
-            e["cb_gw"] - zero,
-            color="darkred",
-            s=18,
-            depthshade=False,
-        )
+        for key, n, color in (
+            ("val_gw", nv, "navy"),
+            ("con_gw", nc, "darkred"),
+        ):
+            for i in range(n):
+                ax.scatter(
+                    kxy[:, 0],
+                    kxy[:, 1],
+                    e[key][:, i] - zero,
+                    color=color,
+                    s=18,
+                    depthshade=False,
+                )
 
     closed = np.vstack([poly, poly[:1]])
     ax.plot(
         closed[:, 0],
         closed[:, 1],
-        np.full(len(closed), -0.0) + (e["vb_gw"].min() - zero) - 0.2,
+        np.full(len(closed), e["val_gw"][:, :nv].min() - zero - 0.2),
         color="k",
         lw=1,
     )
@@ -122,16 +156,24 @@ def make_figure(
     ax.set_xlabel(r"$k_x$ (1/Å)")
     ax.set_ylabel(r"$k_y$ (1/Å)")
     ax.set_zlabel("E - E$_{VBM}$ (eV)")
+    vtxt = "highest valence band" if nv == 1 else f"{nv} highest valence bands"
+    ctxt = (
+        "lowest conduction band"
+        if nc == 1
+        else f"{nc} lowest conduction bands"
+    )
     ax.set_title(
-        "Highest valence and lowest conduction band, "
-        f"$k_z$={kz:g} 1/Å ({method})"
+        f"{vtxt.capitalize()} and {ctxt}, $k_z$={kz:g} 1/Å ({method})"
     )
     from matplotlib.lines import Line2D
 
-    handles = [
-        Line2D([], [], color="tab:red", lw=6, label="conduction (GW)"),
-        Line2D([], [], color="tab:blue", lw=6, label="valence (GW)"),
-    ]
+    handles = []
+    for i in reversed(range(nc)):
+        label = "conduction (GW)" if nc == 1 else f"conduction {i + 1} (GW)"
+        handles.append(Line2D([], [], color=ccols[i], lw=6, label=label))
+    for i in range(nv):
+        label = "valence (GW)" if nv == 1 else f"valence {i + 1} (GW)"
+        handles.append(Line2D([], [], color=vcols[i], lw=6, label=label))
     if show_dft:
         handles.append(
             Line2D(

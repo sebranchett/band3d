@@ -25,11 +25,16 @@ def plane_points(
     Returns
     -------
     kxy : (n, 2) in-plane Cartesian k (1/Angstrom)
-    e   : dict with keys vb_gw, cb_gw, vb_dft, cb_dft, each (n,)
+    e   : dict. ``val_gw``, ``con_gw``, ``val_dft``, ``con_dft`` hold all
+          bands, each (n, nbands), valence highest first and conduction
+          lowest first; ``vb_gw``, ``cb_gw``, ``vb_dft``, ``cb_dft`` are the
+          band edges, each (n,).
     """
     rlat = data.rlat
-    keys = ("vb_gw", "cb_gw", "vb_dft", "cb_dft")
-    vals = np.column_stack([getattr(data, k) for k in keys])
+    keys = ("val_gw", "con_gw", "val_dft", "con_dft")
+    blocks = [getattr(data, k) for k in keys]
+    vals = np.hstack(blocks)
+    edges = np.cumsum([0] + [b.shape[1] for b in blocks])
 
     k_red = data.k_red
     signs = (1, -1) if time_reversal else (1,)
@@ -56,4 +61,16 @@ def plane_points(
         np.round(pts / 1e-4).astype(np.int64), axis=0, return_index=True
     )
     first = np.sort(first)
-    return pts[first], {k: ens[first, i] for i, k in enumerate(keys)}
+    ens = ens[first]
+    e = {
+        k: ens[:, edges[i] : edges[i + 1]]  # noqa: E203
+        for i, k in enumerate(keys)
+    }
+    for edge, key in (
+        ("vb_gw", "val_gw"),
+        ("cb_gw", "con_gw"),
+        ("vb_dft", "val_dft"),
+        ("cb_dft", "con_dft"),
+    ):
+        e[edge] = e[key][:, 0]
+    return pts[first], e
