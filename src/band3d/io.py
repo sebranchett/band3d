@@ -24,12 +24,12 @@ class BandData:
     k_red: np.ndarray  # (nk, 3) full-BZ k-points, rlu
     vb_gw: np.ndarray  # (nk,) highest valence band, GW
     cb_gw: np.ndarray  # (nk,) lowest conduction band, GW
-    vb_dft: np.ndarray  # (nk,)
-    cb_dft: np.ndarray  # (nk,)
+    vb_dft: np.ndarray  # (nk,) highest valence band, DFT
+    cb_dft: np.ndarray  # (nk,) lowest conduction band, DFT
     vb_index: int  # 1-based index of the last occupied band
     qp_bands: tuple[int, int]  # (min, max) band index present in ndb.QP
     spinor: bool
-    nk_ibz: int
+    nk_ibz: int  # number of irreducible k-points in SAVE
 
     @property
     def k_car(self) -> np.ndarray:
