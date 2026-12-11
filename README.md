@@ -1,27 +1,19 @@
 # Create 3D plots from Yambo output
-Use the yambopy module to extract GW band energies from `ndb.QP` and plot the highest valence and
-lowest conduction band as 3D surfaces over the kz=0 plane of the first Brillouin zone.
-
-```bash
-uv run band3d MoTe2                       # interactive window, smooth 3D periodic interpolation
-uv run band3d MoTe2 --info                # k-grid, band indices, gaps; no plot
-uv run band3d MoTe2 --points --dft        # mark exact GW k-points, overlay DFT surfaces
-uv run band3d MoTe2 --nv 3 --nc 2         # 3 valence and 2 conduction bands
-uv run band3d MoTe2 --interp cubic|none   # other interpolation modes
-uv run band3d MoTe2 --kz 0.1 --grid 120   # other plane height, finer mesh
-uv run band3d MoTe2 --qp path/to/ndb.QP --save-dir path/to/SAVE
-uv run band3d MoTe2 -o fig.png --no-show  # save only
-```
+Use the yambopy module to extract lattice information from `ns.db1` and GW band energies
+from `ndb.QP`. Plot the highest valence and
+lowest conduction band(s) as 3D surfaces over the kz=0 plane of the first Brillouin zone.
 
 ## Installation
-Requires Python 3.13 or newer. With plain pip (no uv needed):
+Requires Python 3.13 or newer. With plain pip:
 ```bash
 python -m venv .venv
-.venv/Scripts/activate        # Linux/macOS: source .venv/bin/activate
-pip install .                 # pulls in numpy, scipy, matplotlib, yambopy
-band3d MoTe2 --info           # or: python -m band3d MoTe2 --info
+source .venv/bin/activate  # Git bash: source .venv/Scripts/activate
+python -m pip install .    # pulls in numpy, scipy, matplotlib, yambopy
+band3d MoTe2 --info        # or: python -m band3d MoTe2 --info
 ```
-Use `pip install -e .` for an editable install while developing. With uv,
+Use `pip install -e .` for an editable install while developing. 
+
+With uv,
 `uv run band3d ...` works without any setup.
 
 ## Usage
@@ -31,7 +23,6 @@ band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]
        [--no-time-reversal] [--info] [--output OUTPUT] [--no-show]
        [project_dir]
 ```
-
 
 | Option | Meaning |
 | --- | --- |
@@ -50,6 +41,18 @@ band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]
 | `--info` | Print k-grid, band and gap information, then exit |
 | `--output FILE`, `-o FILE` | Save the figure to this file |
 | `--no-show` | Do not open the interactive window |
+
+## Examples
+```bash
+band3d MoTe2                       # interactive window, smooth 3D periodic interpolation
+band3d MoTe2 --info                # k-grid, band indices, gaps; no plot
+band3d MoTe2 --points --dft        # mark exact GW k-points, overlay DFT surfaces
+band3d MoTe2 --nv 3 --nc 2         # 3 valence and 2 conduction bands
+band3d MoTe2 --interp cubic|none   # other interpolation modes
+band3d MoTe2 --kz 0.1 --grid 120   # other plane height, finer mesh
+band3d MoTe2 --qp path/to/ndb.QP --save-dir path/to/SAVE
+band3d MoTe2 -o fig.png --no-show  # save only
+```
 
 ## Notes
 - Works for bulk (kz=0 is a cut through the 3D BZ) and monolayers (the plane is the whole BZ).
@@ -98,3 +101,11 @@ Notes:
 uv run python -W ignore scripts/compare_fits.py MoTe2
 ```
 For bulk MoTe2 on the 4x4x4 grid the 3D fit predicts held-out kz=0 points with an RMS error of roughly 20-80 meV, against 220-740 meV for the 2D fit. See `docs/plan-3d-fit.md`.
+
+## Acknowledgements
+band3d was developed by sebranchett together with Claude (Anthropic's AI coding assistant, used through Claude Code).
+
+- **sebranchett** set the goal and the scientific direction: plotting the GW band edges of bulk MoTe2 over the kz=0 plane of the Brillouin zone. They provided the Yambo GW and ypp data, decided which features to build and in what order (multiple bands, running without uv, fitting in 3D), reviewed and edited the code (for example `bz.py`), judged the results against the ypp interpolation, and committed the work.
+- **Claude** wrote most of the first implementation, tests, comparison scripts and documentation under that direction, including the 3D Fourier fit, and ran the leave-one-out and ypp comparisons.
+
+The k-point expansion and `ndb.QP` reading rely on [yambopy](https://github.com/yambo-code/yambopy); the interpolation follows the approach of BoltzTraP. Results should be checked against the data before use in a publication.
