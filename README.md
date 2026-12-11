@@ -13,6 +13,17 @@ uv run band3d MoTe2 --qp path/to/ndb.QP --save-dir path/to/SAVE
 uv run band3d MoTe2 -o fig.png --no-show  # save only
 ```
 
+## Installation
+Requires Python 3.13 or newer. With plain pip (no uv needed):
+```bash
+python -m venv .venv
+.venv/Scripts/activate        # Linux/macOS: source .venv/bin/activate
+pip install .                 # pulls in numpy, scipy, matplotlib, yambopy
+band3d MoTe2 --info           # or: python -m band3d MoTe2 --info
+```
+Use `pip install -e .` for an editable install while developing. With uv,
+`uv run band3d ...` works without any setup.
+
 ## Usage
 ```bash
 band3d [-h] [--qp QP] [--save-dir SAVE_DIR] [--kz KZ]

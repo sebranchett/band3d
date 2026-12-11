@@ -1,7 +1,7 @@
 [project]
 name = "band3d"
 version = "0.1.0"
-description = "Add your description here"
+description = "3D plots of Yambo GW valence and conduction bands over the kz=0 plane"
 readme = "README.md"
 authors = [
     { name = "sebranchett", email = "s.e.branchett@tudelft.nl" }
