@@ -63,6 +63,8 @@ package (`src/band3d/`, entry point `band3d`).
 - `interp.py`: `mesh_in_polygon`, `cubic`, `smooth`, `interpolate`.
 - `plot.py`: `gap_report`, `surfaces`, `make_figure` (trisurf surfaces,
   point scatter, DFT overlay, BZ outline, legend).
+- `scripts/compare_reference.py`: evaluates the kz=0 interpolation along a
+  ypp `o.bands_interpolated_*` path and reports/plots the differences.
 - `tests/test_band3d.py`: BZ polygon, plane selection, exact smooth
   interpolation, mesh masking, out-of-BZ error.
 
@@ -82,7 +84,15 @@ package (`src/band3d/`, entry point `band3d`).
 ## Known limitations / follow-ups
 - A 4x4x4 GW grid gives only 16 distinct points on kz=0, so the surface shows
   bumps (e.g. the CB near Gamma). A denser GW grid is the real fix.
-- Not yet compared against `o.bands_interpolated_gw` / `interpolated_gw.png`
-  along Gamma-M-K.
+- Compared against `o.bands_interpolated_gw/_dft` with
+  `scripts/compare_reference.py`. The ypp path is Gamma to K only (not
+  Gamma-M-K). band3d and ypp differ by up to ~800 meV (GW VB at K) and
+  ~330 meV (GW CB near Gamma) between computed k-points; they agree to
+  within the sampling tolerance (tens of meV) at the grid points on the path.
+  Likely cause, still to be analysed: ypp (BoltzTraP) interpolates in 3D using
+  all 64 grid points, band3d in 2D using the 16 on kz=0. Both are
+  under-determined; neither is ground truth. Expand on this later.
+- Next, planned in order: tune/choose the interpolation for the surface bumps;
+  option for several valence/conduction bands; install without uv.
 - Spin-polarised `ndb.QP` is not supported.
 - Run `uv run pytest` once pytest is installed.
