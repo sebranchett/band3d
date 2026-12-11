@@ -1,4 +1,4 @@
-"""Select the kz plane from the symmetry-expanded k-grid and fold it into the first BZ."""
+"""Select the kz plane from the expanded k-grid, folded into the first BZ."""
 
 from __future__ import annotations
 
@@ -10,12 +10,17 @@ from .bz import in_first_bz
 from .io import BandData
 
 
-def plane_points(data: BandData, kz: float = 0.0, tol: float = 1e-5, time_reversal: bool = True):
-    """Return (kxy, energies) for k-points of the full grid lying on the plane Cartesian z=kz.
+def plane_points(
+    data: BandData,
+    kz: float = 0.0,
+    tol: float = 1e-5,
+    time_reversal: bool = True,
+):
+    """Return (kxy, energies) for grid k-points on the plane Cartesian z=kz.
 
-    Every k-point is considered together with all its periodic images k+G and, for
-    non-magnetic systems, its time-reversed partner -k (same energy). Images are kept
-    if they lie on the plane and in the first BZ.
+    Every k-point is considered together with all its periodic images k+G
+    and, for non-magnetic systems, its time-reversed partner -k (same
+    energy). Images are kept if they lie on the plane and in the first BZ.
 
     Returns
     -------
@@ -40,10 +45,15 @@ def plane_points(data: BandData, kz: float = 0.0, tol: float = 1e-5, time_revers
                 pts.append(kc[sel, :2])
                 ens.append(vals[sel])
     if not pts:
-        raise ValueError(f"no k-points of the grid lie on the plane kz={kz} 1/Angstrom")
+        raise ValueError(
+            f"no k-points of the grid lie on the plane kz={kz} 1/Angstrom"
+        )
     pts, ens = np.vstack(pts), np.vstack(ens)
 
-    # Deduplicate (points on the BZ boundary appear several times, symmetrically equivalent).
-    _, first = np.unique(np.round(pts / 1e-4).astype(np.int64), axis=0, return_index=True)
+    # Deduplicate (points on the BZ boundary appear several times,
+    # symmetrically equivalent).
+    _, first = np.unique(
+        np.round(pts / 1e-4).astype(np.int64), axis=0, return_index=True
+    )
     first = np.sort(first)
     return pts[first], {k: ens[first, i] for i, k in enumerate(keys)}
